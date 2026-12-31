@@ -18,7 +18,7 @@ A lightweight web panel for creating and running Minecraft Java servers, with a 
 ## Installation
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/USERNAME/REPO/main/Insane-Host-Panel.sh)
+bash <(curl -fsSL https://github.com/shazadaumer2908-arch/INSANE-HOST-MINECRAFT-SERVER-PANEL/blob/main/install.sh)
 ```
 
 Open the panel at `http://VPS-IP:8080`
