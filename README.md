@@ -16,7 +16,6 @@ A lightweight web panel for creating and running Minecraft Java servers, with a 
 - At least 2 GB RAM (4 GB or more recommended)
 
 ## Installation
-Replace `USERNAME/REPO` with the address of this repository, then run as root:
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/USERNAME/REPO/main/Insane-Host-Panel.sh)
