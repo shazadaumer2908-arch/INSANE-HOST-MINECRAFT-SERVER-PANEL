@@ -1,0 +1,495 @@
+#!/bin/bash
+
+# ============================================================
+#  INSANE HOST - Panel Manager (Install / Update / Control)
+#  Developed by INSANE HOST Development Team
+# ============================================================
+
+set -e
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+WHITE='\033[1;37m'
+GRAY='\033[0;90m'
+BOLD='\033[1m'
+RESET='\033[0m'
+
+# Config
+ZIP_URL="https://files.catbox.moe/1ro1sq.zip"
+INSTALL_DIR="${HOME}/insane-host"
+PANEL_PORT=3000
+PANEL_DIR=""
+PANEL_LOG="/tmp/insanehost-panel.log"
+TUNNEL_LOG="/tmp/insanehost-tunnel.log"
+PANEL_PID_FILE="/tmp/insanehost-panel.pid"
+TUNNEL_PID_FILE="/tmp/insanehost-tunnel.pid"
+
+# ─────────────────────────────────────────────
+# Animations & Logo
+# ─────────────────────────────────────────────
+
+spinner() {
+    local message="$1"
+    local frames=('🔥' '✨' '⚡' '🔥' '💫' '⚡')
+    local i
+    for i in {1..12}; do
+        printf "\r${PURPLE}  %s ${CYAN}%s${RESET}" \
+            "${frames[$((i % ${#frames[@]}))]}" "$message"
+        sleep 0.08
+    done
+    printf "\r%*s\r" 100 ""
+}
+
+fire_animation() {
+    local frames=(
+        '🔥       🔥'
+        ' 🔥     🔥 '
+        '  🔥   🔥  '
+        '   🔥 🔥   '
+        '    🔥    '
+        '   🔥 🔥   '
+        '  🔥   🔥  '
+        ' 🔥     🔥 '
+    )
+    local frame
+    for frame in "${frames[@]}"; do
+        printf "\r${RED}${BOLD}%s${RESET}" "$frame"
+        sleep 0.08
+    done
+    printf "\r                    \r"
+}
+
+show_logo() {
+    clear
+    fire_animation
+    printf "${BLUE}${BOLD}"
+    cat <<'EOF'
+██╗███╗   ██╗███████╗ █████╗ ███╗   ██╗███████╗
+██║████╗  ██║██╔════╝██╔══██╗████╗  ██║██╔════╝
+██║██╔██╗ ██║███████╗███████║██╔██╗ ██║█████╗
+██║██║╚██╗██║╚════██║██╔══██║██║╚██╗██║██╔══╝
+██║██║ ╚████║███████║██║  ██║██║ ╚████║███████╗
+╚═╝╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝╚══════╝
+
+██╗  ██╗ ██████╗ ███████╗████████╗
+██║  ██║██╔═══██╗██╔════╝╚══██╔══╝
+███████║██║   ██║███████╗   ██║
+██╔══██║██║   ██║╚════██║   ██║
+██║  ██║╚██████╔╝███████║   ██║
+╚═╝  ╚═╝ ╚═════╝ ╚══════╝   ╚═╝
+EOF
+    printf "${RESET}\n"
+    printf "${WHITE}${BOLD}       INSANE HOST DEVELOPMENT${RESET}\n"
+    printf "${CYAN}          Developed by INSANE HOST${RESET}\n"
+    printf "${GRAY}    Credits: INSANE HOST Development Team${RESET}\n"
+    echo ""
+}
+
+print_step() { echo -e "${PURPLE}${BOLD}[▶]${RESET} ${WHITE}$1${RESET}"; }
+print_ok()   { echo -e "${GREEN}${BOLD}[✓]${RESET} ${GREEN}$1${RESET}"; }
+print_err()  { echo -e "${RED}${BOLD}[✗]${RESET} ${RED}$1${RESET}"; }
+print_info() { echo -e "${CYAN}${BOLD}[i]${RESET} ${CYAN}$1${RESET}"; }
+print_warn() { echo -e "${YELLOW}${BOLD}[!]${RESET} ${YELLOW}$1${RESET}"; }
+
+resolve_panel_dir() {
+    if [ -f "$INSTALL_DIR/panel/app.js" ]; then
+        PANEL_DIR="$INSTALL_DIR/panel"
+    elif [ -f "$INSTALL_DIR/app.js" ]; then
+        PANEL_DIR="$INSTALL_DIR"
+    else
+        FOUND=$(find "$INSTALL_DIR" -name "app.js" -type f 2>/dev/null | head -1)
+        if [ -n "$FOUND" ]; then
+            PANEL_DIR=$(dirname "$FOUND")
+        else
+            PANEL_DIR=""
+        fi
+    fi
+}
+
+# ─────────────────────────────────────────────
+# Menu
+# ─────────────────────────────────────────────
+
+show_menu() {
+    echo -e "${PURPLE}${BOLD}════════════════════════════════════════════${RESET}"
+    echo -e "${WHITE}${BOLD}         INSANE HOST PANEL MANAGER${RESET}"
+    echo -e "${PURPLE}${BOLD}════════════════════════════════════════════${RESET}"
+    echo ""
+    echo -e "  ${GREEN}${BOLD}1)${RESET} Install          ${GRAY}# Fresh install + tunnel${RESET}"
+    echo -e "  ${CYAN}${BOLD}2)${RESET} Update           ${GRAY}# Re-download panel (keep servers)${RESET}"
+    echo -e "  ${RED}${BOLD}3)${RESET} Uninstall        ${GRAY}# Delete panel + all servers${RESET}"
+    echo -e "  ${GREEN}${BOLD}4)${RESET} Start            ${GRAY}# Start panel + tunnel${RESET}"
+    echo -e "  ${YELLOW}${BOLD}5)${RESET} Restart          ${GRAY}# Restart panel${RESET}"
+    echo -e "  ${YELLOW}${BOLD}6)${RESET} Stop             ${GRAY}# Stop panel + tunnel${RESET}"
+    echo -e "  ${GRAY}${BOLD}0)${RESET} Exit"
+    echo ""
+    echo -e "${PURPLE}${BOLD}════════════════════════════════════════════${RESET}"
+    echo -ne "${WHITE}${BOLD}Select option [0-6]: ${RESET}"
+}
+
+# ─────────────────────────────────────────────
+# Dependencies
+# ─────────────────────────────────────────────
+
+install_deps() {
+    print_step "Checking system dependencies..."
+
+    if command -v apt-get &>/dev/null; then
+        PKG_INSTALL="apt-get install -y"
+        PKG_UPDATE="apt-get update -y"
+    elif command -v dnf &>/dev/null; then
+        PKG_INSTALL="dnf install -y"
+        PKG_UPDATE="dnf check-update || true"
+    elif command -v yum &>/dev/null; then
+        PKG_INSTALL="yum install -y"
+        PKG_UPDATE="yum check-update || true"
+    else
+        print_err "Unsupported package manager"
+        exit 1
+    fi
+
+    for cmd in curl unzip; do
+        if ! command -v $cmd &>/dev/null; then
+            spinner "Installing $cmd..."
+            $PKG_UPDATE >/dev/null 2>&1 || true
+            $PKG_INSTALL $cmd >/dev/null 2>&1
+            print_ok "$cmd installed"
+        else
+            print_ok "$cmd already installed"
+        fi
+    done
+
+    if ! command -v node &>/dev/null; then
+        spinner "Installing Node.js 20 LTS..."
+        if command -v apt-get &>/dev/null; then
+            curl -fsSL https://deb.nodesource.com/setup_20.x | bash - >/dev/null 2>&1
+            $PKG_INSTALL nodejs >/dev/null 2>&1
+        else
+            curl -fsSL https://rpm.nodesource.com/setup_20.x | bash - >/dev/null 2>&1 || true
+            $PKG_INSTALL nodejs >/dev/null 2>&1 || true
+        fi
+        if ! command -v node &>/dev/null; then
+            print_err "Node.js install failed"
+            exit 1
+        fi
+        print_ok "Node.js $(node -v) installed"
+    else
+        print_ok "Node.js $(node -v) already installed"
+    fi
+
+    if ! command -v java &>/dev/null; then
+        print_warn "Java not found — Minecraft servers need Java 17/21"
+        spinner "Installing OpenJDK 21..."
+        $PKG_UPDATE >/dev/null 2>&1 || true
+        $PKG_INSTALL openjdk-21-jre-headless >/dev/null 2>&1 || \
+        $PKG_INSTALL java-21-openjdk-headless >/dev/null 2>&1 || \
+        $PKG_INSTALL openjdk-17-jre-headless >/dev/null 2>&1 || true
+        if command -v java &>/dev/null; then
+            print_ok "Java $(java -version 2>&1 | head -1) installed"
+        else
+            print_warn "Java auto-install failed — install manually later"
+        fi
+    else
+        print_ok "Java found: $(java -version 2>&1 | head -1)"
+    fi
+}
+
+install_cloudflared() {
+    if command -v cloudflared &>/dev/null; then
+        print_ok "cloudflared already installed"
+        return 0
+    fi
+    spinner "Installing cloudflared..."
+    ARCH=$(uname -m)
+    case "$ARCH" in
+        x86_64) CF_ARCH="amd64" ;;
+        aarch64|arm64) CF_ARCH="arm64" ;;
+        *) print_err "Unsupported arch: $ARCH"; return 1 ;;
+    esac
+    mkdir -p "$HOME/.local/bin"
+    curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${CF_ARCH}" \
+        -o /tmp/cloudflared
+    chmod +x /tmp/cloudflared
+    if mv /tmp/cloudflared /usr/local/bin/cloudflared 2>/dev/null; then
+        :
+    else
+        mv /tmp/cloudflared "$HOME/.local/bin/cloudflared"
+        export PATH="$HOME/.local/bin:$PATH"
+    fi
+    print_ok "cloudflared installed"
+}
+
+start_cloudflare_tunnel() {
+    print_step "Starting Cloudflare Tunnel..."
+    install_cloudflared || return 1
+    pkill -f "cloudflared tunnel --url" 2>/dev/null || true
+    sleep 1
+    rm -f "$TUNNEL_LOG"
+    nohup cloudflared tunnel --url "http://localhost:${PANEL_PORT}" > "$TUNNEL_LOG" 2>&1 &
+    echo $! > "$TUNNEL_PID_FILE"
+    spinner "Waiting for tunnel URL..."
+    PUBLIC_URL=""
+    for i in {1..25}; do
+        if [ -f "$TUNNEL_LOG" ]; then
+            PUBLIC_URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' "$TUNNEL_LOG" 2>/dev/null | head -1 || true)
+            [ -n "$PUBLIC_URL" ] && break
+        fi
+        sleep 1
+    done
+    if [ -n "$PUBLIC_URL" ]; then
+        print_ok "Cloudflare Tunnel live"
+        echo -e "  ${GREEN}${BOLD}🌐 Public URL: ${CYAN}${PUBLIC_URL}${RESET}"
+        echo "$PUBLIC_URL" > /tmp/insanehost-public-url.txt
+    else
+        print_warn "Tunnel started (URL may appear later). Log: $TUNNEL_LOG"
+    fi
+}
+
+# ─────────────────────────────────────────────
+# Core actions
+# ─────────────────────────────────────────────
+
+do_download_panel() {
+    print_step "Downloading panel..."
+    mkdir -p "$INSTALL_DIR"
+    cd "$INSTALL_DIR"
+    ZIP_FILE="insanehost-panel.zip"
+    if ! curl -fsSL "$ZIP_URL" -o "$ZIP_FILE"; then
+        print_err "Download failed from $ZIP_URL"
+        exit 1
+    fi
+    print_ok "Download complete"
+
+    # Backup servers if updating
+    if [ "$1" = "update" ] && [ -d "panel/servers" ]; then
+        print_info "Backing up servers folder..."
+        rm -rf /tmp/insanehost-servers-bak
+        cp -a panel/servers /tmp/insanehost-servers-bak
+    fi
+    if [ "$1" = "update" ] && [ -d "panel" ]; then
+        # keep database if present
+        if [ -f panel/*.db ] || [ -f panel/database.sqlite ] || [ -f panel/panel.db ]; then
+            mkdir -p /tmp/insanehost-db-bak
+            cp -a panel/*.db panel/*.sqlite 2>/dev/null /tmp/insanehost-db-bak/ || true
+        fi
+        # remove app code but we'll restore servers
+        rm -rf panel
+    fi
+
+    spinner "Extracting..."
+    unzip -o -q "$ZIP_FILE"
+    rm -f "$ZIP_FILE"
+
+    resolve_panel_dir
+    if [ -z "$PANEL_DIR" ] || [ ! -f "$PANEL_DIR/app.js" ]; then
+        print_err "Panel files not found after extract"
+        exit 1
+    fi
+
+    # Restore servers on update
+    if [ "$1" = "update" ] && [ -d /tmp/insanehost-servers-bak ]; then
+        print_info "Restoring servers..."
+        mkdir -p "$PANEL_DIR/servers"
+        cp -a /tmp/insanehost-servers-bak/. "$PANEL_DIR/servers/"
+        rm -rf /tmp/insanehost-servers-bak
+    fi
+    if [ "$1" = "update" ] && [ -d /tmp/insanehost-db-bak ]; then
+        cp -a /tmp/insanehost-db-bak/. "$PANEL_DIR/" 2>/dev/null || true
+        rm -rf /tmp/insanehost-db-bak
+    fi
+
+    print_ok "Panel ready at $PANEL_DIR"
+    cd "$PANEL_DIR"
+    spinner "npm install..."
+    npm install --omit=dev 2>"$PANEL_LOG" || npm install 2>>"$PANEL_LOG"
+    print_ok "Dependencies installed"
+}
+
+do_start_panel() {
+    resolve_panel_dir
+    if [ -z "$PANEL_DIR" ] || [ ! -f "$PANEL_DIR/app.js" ]; then
+        print_err "Panel not installed. Choose option 1 (Install) first."
+        return 1
+    fi
+    cd "$PANEL_DIR"
+
+    # Stop old instance
+    if command -v pm2 &>/dev/null; then
+        pm2 delete insane-host 2>/dev/null || true
+    fi
+    if [ -f "$PANEL_PID_FILE" ]; then
+        OLD_PID=$(cat "$PANEL_PID_FILE" 2>/dev/null || true)
+        if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
+            kill "$OLD_PID" 2>/dev/null || true
+            sleep 1
+        fi
+    fi
+    pkill -f "node app.js" 2>/dev/null || true
+    sleep 1
+
+    print_step "Starting Insane Host Panel..."
+    rm -f "$PANEL_LOG"
+    if command -v pm2 &>/dev/null; then
+        pm2 start app.js --name insane-host --cwd "$PANEL_DIR"
+        pm2 save 2>/dev/null || true
+        print_ok "Started with PM2 (insane-host)"
+    else
+        nohup node app.js > "$PANEL_LOG" 2>&1 &
+        echo $! > "$PANEL_PID_FILE"
+        sleep 3
+        PID=$(cat "$PANEL_PID_FILE")
+        if kill -0 "$PID" 2>/dev/null; then
+            print_ok "Panel started (PID: $PID)"
+        else
+            print_err "Panel failed to start. Last log lines:"
+            echo -e "${RED}"
+            tail -40 "$PANEL_LOG" 2>/dev/null || echo "(no log)"
+            echo -e "${RESET}"
+            print_info "Full log: $PANEL_LOG"
+            return 1
+        fi
+    fi
+    print_info "Local: http://localhost:${PANEL_PORT}"
+    print_info "Login: admin / admin123"
+}
+
+do_stop() {
+    print_step "Stopping panel & tunnel..."
+    if command -v pm2 &>/dev/null; then
+        pm2 stop insane-host 2>/dev/null || true
+        pm2 delete insane-host 2>/dev/null || true
+    fi
+    if [ -f "$PANEL_PID_FILE" ]; then
+        kill "$(cat "$PANEL_PID_FILE")" 2>/dev/null || true
+        rm -f "$PANEL_PID_FILE"
+    fi
+    pkill -f "node app.js" 2>/dev/null || true
+    if [ -f "$TUNNEL_PID_FILE" ]; then
+        kill "$(cat "$TUNNEL_PID_FILE")" 2>/dev/null || true
+        rm -f "$TUNNEL_PID_FILE"
+    fi
+    pkill -f "cloudflared tunnel --url" 2>/dev/null || true
+    print_ok "Stopped"
+}
+
+do_uninstall() {
+    echo ""
+    print_warn "This will DELETE panel + ALL servers + data under $INSTALL_DIR"
+    echo -ne "${RED}${BOLD}Type YES to confirm: ${RESET}"
+    read -r CONFIRM
+    if [ "$CONFIRM" != "YES" ]; then
+        print_info "Cancelled"
+        return 0
+    fi
+    do_stop
+    print_step "Removing files..."
+    rm -rf "$INSTALL_DIR"
+    rm -f /tmp/insanehost-*.log /tmp/insanehost-*.pid /tmp/insanehost-public-url.txt
+    print_ok "Uninstalled completely"
+}
+
+do_install() {
+    install_deps
+    echo ""
+    start_cloudflare_tunnel
+    echo ""
+    do_download_panel install
+    echo ""
+    do_start_panel
+    echo ""
+    show_summary
+}
+
+do_update() {
+    resolve_panel_dir
+    if [ -z "$PANEL_DIR" ]; then
+        print_err "No existing install found. Use Install instead."
+        return 1
+    fi
+    do_stop
+    echo ""
+    do_download_panel update
+    echo ""
+    start_cloudflare_tunnel
+    echo ""
+    do_start_panel
+    echo ""
+    show_summary
+}
+
+show_summary() {
+    echo ""
+    echo -e "${PURPLE}${BOLD}════════════════════════════════════════════${RESET}"
+    echo -e "${WHITE}${BOLD}   INSANE HOST PANEL — READY${RESET}"
+    echo -e "${PURPLE}${BOLD}════════════════════════════════════════════${RESET}"
+    echo ""
+    echo -e "  ${CYAN}Local URL:${RESET}   http://localhost:${PANEL_PORT}"
+    if [ -f /tmp/insanehost-public-url.txt ]; then
+        echo -e "  ${CYAN}Public URL:${RESET}  $(cat /tmp/insanehost-public-url.txt)"
+    else
+        echo -e "  ${CYAN}Public URL:${RESET}  check $TUNNEL_LOG"
+    fi
+    echo ""
+    echo -e "  ${YELLOW}Login:${RESET}  admin / admin123"
+    echo -e "  ${RED}${BOLD}⚠  Change password after first login!${RESET}"
+    echo ""
+    echo -e "  ${GRAY}Path: ${PANEL_DIR:-$INSTALL_DIR}${RESET}"
+    echo -e "  ${GRAY}Logs: $PANEL_LOG${RESET}"
+    echo -e "  ${GRAY}Credits: INSANE HOST Development Team${RESET}"
+    echo ""
+}
+
+# ─────────────────────────────────────────────
+# MAIN
+# ─────────────────────────────────────────────
+
+main() {
+    show_logo
+
+    # Allow non-interactive: ./install.sh install|update|uninstall|start|restart|stop
+    ACTION="${1:-}"
+    if [ -z "$ACTION" ]; then
+        show_menu
+        read -r CHOICE
+    else
+        case "$ACTION" in
+            install) CHOICE=1 ;;
+            update) CHOICE=2 ;;
+            uninstall) CHOICE=3 ;;
+            start) CHOICE=4 ;;
+            restart) CHOICE=5 ;;
+            stop) CHOICE=6 ;;
+            *) CHOICE="$ACTION" ;;
+        esac
+    fi
+
+    echo ""
+    case "$CHOICE" in
+        1) do_install ;;
+        2) do_update ;;
+        3) do_uninstall ;;
+        4)
+            resolve_panel_dir
+            start_cloudflare_tunnel
+            do_start_panel
+            show_summary
+            ;;
+        5)
+            do_stop
+            sleep 1
+            start_cloudflare_tunnel
+            do_start_panel
+            show_summary
+            ;;
+        6) do_stop ;;
+        0) print_info "Bye"; exit 0 ;;
+        *) print_err "Invalid option"; exit 1 ;;
+    esac
+}
+
+main "$@"
