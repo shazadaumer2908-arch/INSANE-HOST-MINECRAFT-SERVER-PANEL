@@ -20,7 +20,7 @@ BOLD='\033[1m'
 RESET='\033[0m'
 
 # Config
-ZIP_URL="https://files.catbox.moe/1ro1sq.zip"
+ZIP_URL="https://files.catbox.moe/t7xk9t.zip"
 INSTALL_DIR="$HOME/insane-host"
 PANEL_PORT=3000
 PANEL_DIR=""
