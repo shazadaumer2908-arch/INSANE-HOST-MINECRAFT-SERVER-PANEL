@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # INSANE HOST Panel installer (Ubuntu/Debian)
-REPO_URL="https://github.com/YOUR_USERNAME/insane-panel.git"
+REPO_URL="https://github.com/shazadaumer2908-arch/INSANE-HOST-MINECRAFT-SERVER-PANEL.git"
 DIR=/opt/insane-panel
 RED='\033[31m'; BLUE='\033[34m'; PURPLE='\033[35m'; CYAN='\033[36m'; WHITE='\033[97m'; GRAY='\033[90m'; BOLD='\033[1m'; RESET='\033[0m'
 
