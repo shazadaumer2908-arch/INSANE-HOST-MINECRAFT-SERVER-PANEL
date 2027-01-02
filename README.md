@@ -74,7 +74,7 @@ Minecraft server ports (auto-assigned):
 
 - Linux (Ubuntu / Debian recommended)
 - Node.js **18+** (script automatically 20 LTS install kar deti hai)
-- Java **17** ya **21** (Minecraft servers ke liye)
+- Java **17** ya **21** ya **25** (Minecraft servers ke liye)
 - Internet connection (download + Cloudflare Tunnel ke liye)
 
 ---
