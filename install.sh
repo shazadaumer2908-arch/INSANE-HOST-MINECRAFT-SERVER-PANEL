@@ -21,7 +21,7 @@ BOLD='\033[1m'
 RESET='\033[0m'
 
 # Config
-ZIP_URL="https://files.catbox.moe/om2iwv.zip"
+ZIP_URL="https://gofile.io/d/bNhgqfxX"
 INSTALL_DIR="${HOME}/insane-host"
 PANEL_PORT=3000
 PANEL_DIR=""
